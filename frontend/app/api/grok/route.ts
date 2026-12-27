@@ -1,4 +1,4 @@
-import { configured, generate, model, validPrompt } from "@/lib/groq-server"
+import { configured, generate, model, validPrompt } from "@/lib/grok-server"
 
 export const runtime = "nodejs"
 export const maxDuration = 15
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
       if (result.error === "busy") pauseUntil = Date.now() + 30000
       return reply(result, result.error === "busy" ? 429 : 503)
     }
-    return reply({...result, provider: "Groq", model})
+    return reply({...result, provider: "Grok", model})
   } finally {
     active--
   }

@@ -13,15 +13,15 @@ npm run dev
 
 Open http://localhost:3000/chat. The preparation script copies the PDF.js worker and font assets, then downloads a pinned [DistilBERT SQuAD ONNX model](https://huggingface.co/Xenova/distilbert-base-uncased-distilled-squad/tree/ac4f4e5e413ba923fd1a0091e2c2234d553d77fb) and vocabulary. SHA-256 checks verify both files. The first build needs internet access and about 67 MB for the model. DistilBERT works without an API key.
 
-## Enable Groq
+## Enable Grok
 
-1. Create a project key in [Groq Console](https://console.groq.com/keys). Review the account's usage limits and set an appropriate budget before opening access to a public audience.
-2. Add the sensitive server environment variable `GROQ_API_KEY` in the Vercel project's Production environment. Redeploy after adding or rotating the key. For local development set it in `frontend/.env.local` and restart the development server. Keep it out of Git and browser variables.
-3. Open **Settings → Groq AI**. New workspaces default to Groq when configured. Existing preferences stay in place until you enable it. The model badge identifies which service actually answered. The status endpoint only checks key presence. Test a sample question to verify access.
+1. Create a project key in [xAI Console](https://console.x.ai/team/default/api-keys). Review the account's usage limits and set an appropriate budget before opening access to a public audience.
+2. Add the sensitive server environment variable `XAI_API_KEY` in the Vercel project's Production environment. Redeploy after adding or rotating the key. For local development set it in `frontend/.env.local` and restart the development server. Keep it out of Git and browser variables.
+3. Open **Settings → Grok by xAI**. Standard AI workspaces use Grok automatically when configured. Local search and explicit DistilBERT selections stay in place. The model badge identifies which service actually answered. The status endpoint only checks key presence. Test a sample question to verify access.
 
-The server sends Groq's `openai/gpt-oss-20b` model a question, up to five selected text passages (900 characters each) and, for follow-ups, the previous Groq question in the same chat. The client omits filenames and original files. Groq can generate explanations and summaries. The app checks returned passage numbers, but users should verify facts in the expandable citations. Groq errors and timeouts fall back to the existing extraction flow. Model refusals for missing evidence are preserved.
+The server sends xAI’s `grok-4.7` model a question, up to five selected text passages (900 characters each) and, for follow-ups, the previous Grok question in the same chat. The client omits filenames and original files. Grok can generate explanations and summaries. The app checks returned passage numbers, but users should verify facts in the expandable citations. Grok errors and timeouts fall back to the existing extraction flow. Model refusals for missing evidence are preserved.
 
-The public endpoint limits request size, concurrency and bursts per warm instance. These limits reset on cold starts. Apply account-level limits to bound usage across instances. The app never asks visitors to supply credentials.
+The app requests `store: false` for the xAI Responses API. Submitted text still goes to xAI in this mode. The public endpoint limits request size, concurrency and bursts per warm instance. These limits reset on cold starts. Apply account-level limits to bound usage across instances. The app never asks visitors to supply credentials.
 
 ## How answers work
 

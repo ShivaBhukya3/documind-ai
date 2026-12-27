@@ -3,10 +3,10 @@ import type { Doc, Passage } from "./documents"
 export type Source = Passage & { docId: string; name: string }
 export type Reply = {
   question: string; answer: string; sources: Source[]; mode: "AI answer" | "Passages" | "Summary" | "No match"
-  provider?: "Groq" | "DistilBERT"; groqFallback?: boolean
+  provider?: "Grok" | "DistilBERT"; grokFallback?: boolean
   time: number; duration: number; scope: string; fallback?: boolean
 }
-export type Options = { local: boolean; count: number; groq?: boolean }
+export type Options = { local: boolean; count: number; grok?: boolean }
 export const defaults: Options = { local: false, count: 3 }
 
 const ignored = new Set(("a an the s all main and or in at of to on by from about for with as that this it these those their its there " +
@@ -87,16 +87,16 @@ export function retrieve(docs: Doc[], question: string, count: number) {
   return {summary, sources: enough ? selected.map(r => r.source) : []}
 }
 
-async function groqAnswer(question: string, passages: Source[], previous?: string) {
+async function grokAnswer(question: string, passages: Source[], previous?: string) {
   try {
-    const response = await fetch("/api/groq", {
+    const response = await fetch("/api/grok", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({question, passages: passages.map(s => s.text), previous}),
       signal: AbortSignal.timeout(14000),
     })
     if (!response.ok) return
     const data = await response.json()
-    if (data.provider !== "Groq" || typeof data.answer !== "string" || !Array.isArray(data.sources)) return
+    if (data.provider !== "Grok" || typeof data.answer !== "string" || !Array.isArray(data.sources)) return
     const numbers: number[] = data.sources
     if (numbers.some(n => !Number.isInteger(n) || n < 1 || n > passages.length)) return
     return {answer: data.answer as string, sources: numbers.map(n => passages[n - 1])}
@@ -106,13 +106,13 @@ async function groqAnswer(question: string, passages: Source[], previous?: strin
 export async function ask(docs: Doc[], question: string, options: Options, scope: string, last?: Reply): Promise<Reply> {
   const time = Date.now()
   const {summary, sources, datesOnly} = retrieve(docs, question, options.count)
-  let groqFallback = false
+  let grokFallback = false
   function reply(mode: Reply["mode"], answer: string, fallback = false): Reply {
-    return {question, answer, mode, time, scope, duration: Date.now() - time, sources, fallback, groqFallback}
+    return {question, answer, mode, time, scope, duration: Date.now() - time, sources, fallback, grokFallback}
   }
   const missing = "I couldn’t find support for that in the selected documents. Try a different keyword or select another file."
-  if (options.groq && !options.local && docs.length) {
-    const followup = !summary && last?.scope === scope && last.provider === "Groq" && last.sources.length > 0
+  if (options.grok && !options.local && docs.length) {
+    const followup = !summary && last?.scope === scope && last.provider === "Grok" && last.sources.length > 0
       && /\b(it|its|that|those|their|them|they|this|he|she|his|her|elaborate|more)\b|^(and|why|how so)\b/i.test(question)
     // A generative reader can understand synonyms even when lexical matching fails.
     // Limit its context to this selection and never include filenames or the stored conversation.
@@ -120,12 +120,12 @@ export async function ask(docs: Doc[], question: string, options: Options, scope
     const candidates = followup ? [...sources, ...last.sources, ...relevant] : relevant
     const passages = candidates.filter((s, i) => docs.some(d => d.id === s.docId)
       && candidates.findIndex(p => p.docId === s.docId && p.text === s.text) === i).slice(0, options.count)
-    const result = await groqAnswer(question, passages, followup ? last.question : undefined)
+    const result = await grokAnswer(question, passages, followup ? last.question : undefined)
     if (result) {
-      if (!result.sources.length) return {...reply("No match", missing), sources: [], provider: "Groq"}
-      if (result.answer.trim()) return {...reply("AI answer", result.answer), sources: result.sources, provider: "Groq"}
+      if (!result.sources.length) return {...reply("No match", missing), sources: [], provider: "Grok"}
+      if (result.answer.trim()) return {...reply("AI answer", result.answer), sources: result.sources, provider: "Grok"}
     }
-    groqFallback = true
+    grokFallback = true
   }
   if (!sources.length) return reply("No match", missing)
   const highlights = sources.map(({text}, i) => {

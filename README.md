@@ -4,7 +4,7 @@
 
 Choose **Try a sample** or add a document. Ask about the text and expand the sources to check the answer. The web app supports text PDFs, Word documents, PowerPoint slides, Markdown, CSV and plain text.
 
-The Next.js app in `frontend/` supports Groq for generated answers, a bundled DistilBERT model for extraction and a local search mode. Groq receives selected passages, the question and, for follow-ups, the previous Groq question. Extracted text and history are stored per browser. See the setup guide for server configuration and privacy details.
+The Next.js app in `frontend/` supports Grok for generated answers, a bundled DistilBERT model for extraction and a local search mode. xAI receives selected passages, the question and, for follow-ups, the previous Grok question. Extracted text and history are stored per browser. See the setup guide for server configuration and privacy details.
 
 ## Separate Python RAG stack
 

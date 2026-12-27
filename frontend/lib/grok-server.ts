@@ -1,12 +1,12 @@
 // Server only. The client supplies document data, never URLs, models, credentials or instructions.
-const endpoint = "https://api.groq.com/openai/v1/chat/completions"
-export const model = "openai/gpt-oss-20b"
+const endpoint = "https://api.grok.com/v1/responses"
+export const model = "grok-4.7"
 export type Prompt = {question: string; passages: string[]; previous?: string}
 type Answer = {answer: string; sources: number[]}
 type Result = Answer | {error: "configuration" | "busy" | "unavailable"}
 
 export function configured() {
-  return !!process.env.GROQ_API_KEY?.trim()
+  return !!process.env.XAI_API_KEY?.trim()
 }
 
 function validText(value: unknown, limit: number): value is string {
@@ -31,22 +31,21 @@ const instructions = [
 ].join(" ")
 
 const responseFormat = {
-  type: "json_schema",
-  json_schema: {
-    name: "document_answer", strict: true,
-    schema: {
-      type: "object", additionalProperties: false,
-      required: ["answer", "sources"],
-      properties: {
-        answer: {type: "string"},
-        sources: {type: "array", items: {type: "integer"}},
-      },
+  type: "json_schema", name: "document_answer", strict: true,
+  schema: {
+    type: "object", additionalProperties: false,
+    required: ["answer", "sources"],
+    properties: {
+      answer: {type: "string"},
+      sources: {type: "array", items: {type: "integer"}},
     },
   },
 }
 
+type OutputItem = {type: string; content?: Array<{type: string; text?: string}>}
+
 export async function generate(prompt: Prompt): Promise<Result> {
-  const key = process.env.GROQ_API_KEY?.trim()
+  const key = process.env.XAI_API_KEY?.trim()
   if (!key) return {error: "configuration"}
   const {question, previous, passages} = prompt
   try {
@@ -55,9 +54,9 @@ export async function generate(prompt: Prompt): Promise<Result> {
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(11000),
       body: JSON.stringify({
-        model, max_completion_tokens: 1100, reasoning_effort: "low", include_reasoning: false,
-        response_format: responseFormat,
-        messages: [
+        model, store: false, max_output_tokens: 1100,
+        text: {format: responseFormat},
+        input: [
           {role: "system", content: instructions},
           {role: "user", content: JSON.stringify({
             question, previous, passages: passages.map((text, i) => ({number: i + 1, text})),
@@ -68,9 +67,12 @@ export async function generate(prompt: Prompt): Promise<Result> {
     if (response.status === 429) return {error: "busy"}
     if ([401, 403].includes(response.status)) return {error: "configuration"}
     if (!response.ok) return {error: "unavailable"}
-    const choice = (await response.json()).choices?.[0]
-    if (choice?.finish_reason !== "stop") return {error: "unavailable"}
-    const result = JSON.parse(choice.message.content)
+    const data = await response.json()
+    if (data.status !== "completed" || !Array.isArray(data.output)) return {error: "unavailable"}
+    const message = data.output.find((item: OutputItem) => item.type === "message") as OutputItem | undefined
+    const text = message?.content?.find(part => part.type === "output_text")?.text
+    if (!text) return {error: "unavailable"}
+    const result = JSON.parse(text)
     const sources: unknown = result.sources
     if (!Array.isArray(sources) || !sources.every(n => Number.isInteger(n) && n >= 1 && n <= passages.length))
       return {error: "unavailable"}
