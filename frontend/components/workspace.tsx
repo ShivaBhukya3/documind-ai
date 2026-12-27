@@ -5,9 +5,9 @@ import { accept, parseFile, sampleName, sampleText, type Doc } from "@/lib/docum
 import { ask, defaults, type Options } from "@/lib/search"
 import { readWorkspace, writeWorkspace, type Workspace } from "@/lib/storage"
 
-const initial: Workspace = {docs: [], replies: [], scope: "", settings: defaults, first: 0}
+const initial: Workspace = {docs: [], replies: [], scope: "", settings: {...defaults, groq: true}, first: 0}
 type Actions = {
-  ready: boolean; busy: string; temporary: boolean; pending: string
+  configured: boolean; useGroq: boolean; ready: boolean; busy: string; temporary: boolean; pending: string
   pick: () => void; sample: () => void; upload: (files: File[]) => Promise<void>
   remove: (doc: Doc) => void; select: (id: string) => void; send: (text: string) => void
   reset: () => void; clear: () => void; configure: (settings: Options) => void
@@ -20,6 +20,7 @@ export function useWorkspace() {
 }
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState(initial)
+  const [configured, setConfigured] = useState(false)
   const [ready, setReady] = useState(false)
   const [temporary, setTemporary] = useState(false)
   const [busy, setBusy] = useState("")
@@ -27,8 +28,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const file = useRef<HTMLInputElement>(null)
   const {docs, scope, replies, settings} = data
 
+  const useGroq = configured && !!settings.groq && !settings.local
   useEffect(() => {
     let alive = true
+    fetch("/api/groq", {cache: "no-store"})
+      .then(r => r.ok ? r.json() : null)
+      .then(status => { if (alive) setConfigured(status?.configured === true) })
+      .catch(() => { /* Service discovery must not block the local workspace. */ })
     readWorkspace().then(stored => {
       if (alive && stored) setData(stored)
     }).catch(() => { if (alive) setTemporary(true) })
@@ -72,9 +78,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     const question = text.trim()
     if (!ready || busy || !question || !docs.length) return
     setPending(question)
-    setBusy(settings.local ? "Searching passages" : "Reading your sources")
+    setBusy(settings.local ? "Searching passages" : useGroq ? "Asking Groq" : "Reading your sources")
     try {
-      const result = await ask(docs.filter(d => !scope || d.id === scope), question, settings, scope)
+      const result = await ask(docs.filter(d => !scope || d.id === scope), question, {...settings, groq: useGroq}, scope,
+        replies.length > data.first ? replies.at(-1) : undefined)
       update({replies: [...replies, result].slice(-200), first: Math.max(0, data.first - (replies.length >= 200 ? 1 : 0))})
     } catch { toast.error("Couldn’t search this document. Try a shorter question.") }
     finally { setBusy(""); setPending("") }
@@ -85,7 +92,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     update({docs: docs.filter(d => d.id !== doc.id), scope: scope === doc.id ? "" : scope, replies: keep, first: keep.length})
   }
   return <Context.Provider value={{
-    ...data, ready, temporary, busy, pending, send, select, upload, remove,
+    ...data, configured, useGroq, ready, temporary, busy, pending, send, select, upload, remove,
     pick: () => file.current?.click(),
     sample: () => {
       const existing = docs.find(d => d.name === sampleName)

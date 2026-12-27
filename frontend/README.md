@@ -1,6 +1,6 @@
 # DocuMind AI web app
 
-[Open the app](https://documind-ai-sage.vercel.app/chat). Choose **Try a sample** and ask **When does the pilot launch?** to see the answer and its highlighted source.
+[Open the app](https://documind-ai-sage.vercel.app/chat). Choose **Try a sample** and ask **When does the pilot launch?** to see the answer and its cited source.
 
 ## Run locally
 
@@ -11,13 +11,23 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000/chat. The preparation script copies the PDF.js worker and font assets, then downloads a pinned [DistilBERT SQuAD ONNX model](https://huggingface.co/Xenova/distilbert-base-uncased-distilled-squad/tree/ac4f4e5e413ba923fd1a0091e2c2234d553d77fb) and vocabulary. SHA-256 checks verify both files. The first build needs internet access and about 67 MB for the model. No API key is required.
+Open http://localhost:3000/chat. The preparation script copies the PDF.js worker and font assets, then downloads a pinned [DistilBERT SQuAD ONNX model](https://huggingface.co/Xenova/distilbert-base-uncased-distilled-squad/tree/ac4f4e5e413ba923fd1a0091e2c2234d553d77fb) and vocabulary. SHA-256 checks verify both files. The first build needs internet access and about 67 MB for the model. DistilBERT works without an API key.
+
+## Enable Groq
+
+1. Create a project key in [Groq Console](https://console.groq.com/keys). Review the account's usage limits and set an appropriate budget before opening access to a public audience.
+2. Add the sensitive server environment variable `GROQ_API_KEY` in the Vercel project's Production environment. Redeploy after adding or rotating the key. For local development set it in `frontend/.env.local` and restart the development server. Keep it out of Git and browser variables.
+3. Open **Settings → Groq AI**. New workspaces default to Groq when configured. Existing preferences stay in place until you enable it. The model badge identifies which service actually answered. The status endpoint only checks key presence. Test a sample question to verify access.
+
+The server sends Groq's `openai/gpt-oss-20b` model a question, up to five selected text passages (900 characters each) and, for follow-ups, the previous Groq question in the same chat. The client omits filenames and original files. Groq can generate explanations and summaries. The app checks returned passage numbers, but users should verify facts in the expandable citations. Groq errors and timeouts fall back to the existing extraction flow. Model refusals for missing evidence are preserved.
+
+The public endpoint limits request size, concurrency and bursts per warm instance. These limits reset on cold starts. Apply account-level limits to bound usage across instances. The app never asks visitors to supply credentials.
 
 ## How answers work
 
 - PDF.js, Office XML extraction and text parsers run on the device. Supported files include PDF with selectable text, DOCX, PPTX, TXT, Markdown and CSV with headers. Scanned images require OCR before importing. The browser accepts up to 20 files, 15 MB each, with a limit of one million extracted characters per file and 500 PDF pages.
-- The browser ranks passages using BM25. AI mode posts the question and up to 2,000 characters of matching text to the same-origin `/api/answer` function. A quantized English DistilBERT model selects a literal span. The server loads the model from the deployment, keeps it warm, and does not write questions or passages to application storage or logs.
-- This is extractive Q&A. Ask standalone factual questions in English. A matched passage can still be misleading, so check it against the original. Summaries pick representative sentences. Questions with insufficient keyword overlap show a no-match message. If inference is unavailable the app labels the local passages explicitly.
+- The browser ranks passages using BM25. DistilBERT mode posts the question and up to 2,000 characters of matching text to the same-origin `/api/answer` function. A quantized English DistilBERT model selects a literal span. The server loads the model from the deployment, keeps it warm, and does not write questions or passages to application storage or logs.
+- DistilBERT uses extractive Q&A. Ask standalone factual questions in English. A matched passage can still be misleading, so check it against the original. Summaries pick representative sentences. Questions with insufficient keyword overlap show a no-match message. If inference is unavailable the app labels the local passages explicitly.
 - In **Settings → Local search**, text and questions stay on the device. IndexedDB keeps extracted text, preferences and the last 200 answers per browser profile. Avoid shared profiles for sensitive material. Clearing site data removes the workspace. Deleting a document removes answers citing it. History is available under Analytics. Keep original files separately.
 
 ## Verify and deploy

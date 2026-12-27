@@ -12,7 +12,7 @@ function Exchange({item}: {item: Reply}) {
   const [copied, setCopied] = useState(false)
   const {question, answer, mode, sources, fallback} = item
   const passage = sources[0]?.text
-  const location = mode === "AI answer" ? passage?.indexOf(answer) : -1
+  const location = mode === "AI answer" && item.provider !== "Groq" ? passage?.indexOf(answer) : -1
   async function copy() {
     try {
       await navigator.clipboard.writeText(answer)
@@ -23,8 +23,9 @@ function Exchange({item}: {item: Reply}) {
   return <article>
     <div className="question">{question}</div>
     <div className="response">
-      <div className="answer-head"><Sparkles size={17}/>DocuMind <span className="badge">{mode}</span>
+      <div className="answer-head"><Sparkles size={17}/>DocuMind <span className="badge">{item.provider ? item.provider + " · " : ""}{mode}</span>
         <button className="icon" aria-label="Copy answer" onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>}</button></div>
+      {item.groqFallback && <p className="warning">Groq is unavailable. DocuMind used its backup instead.</p>}
       {fallback && <p className="warning">AI is unavailable. Here are the closest passages from your files.</p>}
       <div className="answer">{answer}</div>
       {location >= 0 && <blockquote>{passage.slice(0, location)}<mark>{answer}</mark>{passage.slice(location + answer.length)}</blockquote>}
@@ -46,7 +47,7 @@ function download(replies: Reply[]) {
 }
 
 export function ChatInterface() {
-  const {docs, ready, scope, select, settings, replies, first, reset, pending, send, busy, pick} = useWorkspace()
+  const {docs, ready, scope, select, settings, configured, useGroq, configure, replies, first, reset, pending, send, busy, pick} = useWorkspace()
   const [input, setInput] = useState("")
   const bottom = useRef<HTMLDivElement>(null)
   const chats = replies.slice(first)
@@ -67,7 +68,7 @@ export function ChatInterface() {
     <PageHeader title="Document chat"><div className="actions">
       {!!chats.length && <><button className="icon" title="Download chat" onClick={() => download(chats)}><Download size={17}/></button>
         <button className="secondary small" disabled={locked} onClick={reset}><Plus size={16}/>New chat</button></>}
-      {!chats.length && <span className="badge"><span className="dot"/>{settings.local ? "Local search" : "Document Q&A"}</span>}
+      {!chats.length && <span className="badge"><span className="dot"/>{settings.local ? "Local search" : useGroq ? "Groq AI" : "DistilBERT"}</span>}
     </div></PageHeader>
     <div className="scroll">
       {!chats.length && !pending ? <div className="welcome">
@@ -97,7 +98,12 @@ export function ChatInterface() {
         </div>
         <button className="primary send" aria-label="Send question" disabled={locked || !input.trim() || !docs.length} onClick={submit}><ArrowUp size={20}/></button></div>
       </div>
-      <p>{settings.local ? "Local search · Questions and document text stay on this device." :
+      {configured && !settings.local && <label className="groq-switch">
+        <input type="checkbox" checked={useGroq} disabled={locked} onChange={e => configure({...settings, groq:e.target.checked})}/>
+        Use Groq for document answers
+      </label>}
+      <p>{useGroq ? "Groq receives the question, selected excerpts and the previous Groq question for follow-ups. Check the cited sources." :
+        settings.local ? "Local search · Questions and document text stay on this device." :
         "AI reads your question and matching excerpts on our server. Verify answers against the source."}</p>
     </div>
   </div>

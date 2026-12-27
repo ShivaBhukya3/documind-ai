@@ -3,9 +3,10 @@ import type { Doc, Passage } from "./documents"
 export type Source = Passage & { docId: string; name: string }
 export type Reply = {
   question: string; answer: string; sources: Source[]; mode: "AI answer" | "Passages" | "Summary" | "No match"
+  provider?: "Groq" | "DistilBERT"; groqFallback?: boolean
   time: number; duration: number; scope: string; fallback?: boolean
 }
-export type Options = { local: boolean; count: number }
+export type Options = { local: boolean; count: number; groq?: boolean }
 export const defaults: Options = { local: false, count: 3 }
 
 const ignored = new Set(("a an the s all main and or in at of to on by from about for with as that this it these those their its there " +
@@ -86,13 +87,47 @@ export function retrieve(docs: Doc[], question: string, count: number) {
   return {summary, sources: enough ? selected.map(r => r.source) : []}
 }
 
-export async function ask(docs: Doc[], question: string, options: Options, scope: string): Promise<Reply> {
+async function groqAnswer(question: string, passages: Source[], previous?: string) {
+  try {
+    const response = await fetch("/api/groq", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({question, passages: passages.map(s => s.text), previous}),
+      signal: AbortSignal.timeout(14000),
+    })
+    if (!response.ok) return
+    const data = await response.json()
+    if (data.provider !== "Groq" || typeof data.answer !== "string" || !Array.isArray(data.sources)) return
+    const numbers: number[] = data.sources
+    if (numbers.some(n => !Number.isInteger(n) || n < 1 || n > passages.length)) return
+    return {answer: data.answer as string, sources: numbers.map(n => passages[n - 1])}
+  } catch { /* The existing extraction path remains available. */ }
+}
+
+export async function ask(docs: Doc[], question: string, options: Options, scope: string, last?: Reply): Promise<Reply> {
   const time = Date.now()
   const {summary, sources, datesOnly} = retrieve(docs, question, options.count)
+  let groqFallback = false
   function reply(mode: Reply["mode"], answer: string, fallback = false): Reply {
-    return {question, answer, mode, time, scope, duration: Date.now() - time, sources, fallback}
+    return {question, answer, mode, time, scope, duration: Date.now() - time, sources, fallback, groqFallback}
   }
-  if (!sources.length) return reply("No match", "I couldn’t find support for that in the selected documents. Try a different keyword or select another file.")
+  const missing = "I couldn’t find support for that in the selected documents. Try a different keyword or select another file."
+  if (options.groq && !options.local && docs.length) {
+    const followup = !summary && last?.scope === scope && last.provider === "Groq" && last.sources.length > 0
+      && /\b(it|its|that|those|their|them|they|this|he|she|his|her|elaborate|more)\b|^(and|why|how so)\b/i.test(question)
+    // A generative reader can understand synonyms even when lexical matching fails.
+    // Limit its context to this selection and never include filenames or the stored conversation.
+    const relevant = sources.length ? sources : retrieve(docs, "summary", options.count).sources
+    const candidates = followup ? [...sources, ...last.sources, ...relevant] : relevant
+    const passages = candidates.filter((s, i) => docs.some(d => d.id === s.docId)
+      && candidates.findIndex(p => p.docId === s.docId && p.text === s.text) === i).slice(0, options.count)
+    const result = await groqAnswer(question, passages, followup ? last.question : undefined)
+    if (result) {
+      if (!result.sources.length) return {...reply("No match", missing), sources: [], provider: "Groq"}
+      if (result.answer.trim()) return {...reply("AI answer", result.answer), sources: result.sources, provider: "Groq"}
+    }
+    groqFallback = true
+  }
+  if (!sources.length) return reply("No match", missing)
   const highlights = sources.map(({text}, i) => {
     const excerpt = summary ? text.split(/(?<=[.!?])\s+/)[0] : text
     return "[" + (i + 1) + "] " + (excerpt.length > 340 ? excerpt.slice(0,337) + "…" : excerpt)
@@ -111,7 +146,7 @@ export async function ask(docs: Doc[], question: string, options: Options, scope
       if (typeof answer === "string" && answer.trim() && index !== -1) {
         // Place the passage containing the exact predicted span first.
         sources.unshift(...sources.splice(index, 1))
-        return reply("AI answer", answer)
+        return {...reply("AI answer", answer), provider: "DistilBERT"}
       }
     }
   } catch { /* Offline, busy and cold-start failures retain the local matches. */ }

@@ -159,3 +159,8 @@ details[open] summary>svg:last-child {transform:rotate(180deg)}
   .drop {padding:15px; margin-top:16px}
   .welcome h2 {font-size:28px}
 }
+
+.groq-switch {display:flex; align-items:center; justify-content:center; gap:6px; margin-top:10px; font-size:13px; color:var(--violet); cursor:pointer}
+.groq-switch input {accent-color:#8267ee}
+.groq-switch+p {margin-top:4px}
+@media (max-width:460px){.answer-head {flex-wrap:wrap; gap:6px}}

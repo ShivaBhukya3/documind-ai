@@ -2,9 +2,9 @@
 
 [Open the web app](https://documind-ai-sage.vercel.app/chat) · [Setup, privacy and deployment](frontend/README.md)
 
-Choose **Try a sample** or add a document. Ask a factual question to see the answer highlighted in its source. The web app supports text PDFs, Word documents, PowerPoint slides, Markdown, CSV and plain text.
+Choose **Try a sample** or add a document. Ask about the text and expand the sources to check the answer. The web app supports text PDFs, Word documents, PowerPoint slides, Markdown, CSV and plain text.
 
-The Next.js app in `frontend/` runs its own DistilBERT question-answering function. Documents and history are stored per browser. In AI mode only the question and relevant passages go to that function. Local search and extractive summaries run on the device.
+The Next.js app in `frontend/` supports Groq for generated answers, a bundled DistilBERT model for extraction and a local search mode. Groq receives selected passages, the question and, for follow-ups, the previous Groq question. Extracted text and history are stored per browser. See the setup guide for server configuration and privacy details.
 
 ## Separate Python RAG stack
 
