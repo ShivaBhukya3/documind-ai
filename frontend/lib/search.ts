@@ -8,24 +8,44 @@ export type Reply = {
 export type Options = { local: boolean; count: number }
 export const defaults: Options = { local: false, count: 3 }
 
-const ignored = new Set(("a an the and or in at of to on by from about for with as that this it these those their its there " +
-  "are am will does can has have was were is be do did had would could should what when who whose where where's which why how " +
+const ignored = new Set(("a an the s all main and or in at of to on by from about for with as that this it these those their its there " +
+  "are am will does can has have was were is be do did had would could should what when who whose where which why how " +
   "many much me my tell give list please show explain find name provide document file text pdf according says say mentioned").split(" "))
 function terms(text: string) {
   return (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
-    .filter(w => !ignored.has(w)).map(w => w.length > 4 ? w.replace(/(ing|ed|ches|shes|sses|s)$/, x => x.length === 4 ? x.slice(0,2) : "") : w)
+    .filter(w => !ignored.has(w)).map(w => {
+      if (w.length <= 4) return w
+      if (w.endsWith("ies")) return w.slice(0, -3) + "y"
+      if (/(ches|shes|sses)$/.test(w)) return w.slice(0, -2)
+      return w.replace(/(ing|ed|(?<!s)s)$/, "")
+    })
 }
-const overview = /\b(summar[iy][sz]?e?|summaries|overview|key (points|takeaways|ideas)|main points|tl;?dr|what is (this|the) (file|document|text) about)\b/i
+const overview = /\b(summar[iy][sz]?e?|summaries|overview|key (points|takeaways|ideas)|main points|tl;?dr|what is (this|the|it)( (file|document|text))? about)\b/i
 
 // Rank passages by BM25, with exact text retained for auditable citations.
 export function retrieve(docs: Doc[], question: string, count: number) {
   const summary = overview.test(question)
   const query = [...new Set(terms(question))]
+  const datesOnly = !summary && query.length === 1 && query[0] === "date"
+  const datePattern = /\b(?:(?:19|20)\d\d|\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2})\b/i
+  if (datesOnly) {
+    const sources: Source[] = []
+    for (const doc of docs) {
+      for (const part of doc.parts) {
+        const dates = part.text.split(/(?<=[.!?])\s+|\n/).filter(sentence => datePattern.test(sentence))
+        if (dates.length) sources.push({...part, text: dates.join(" "), name: doc.name, docId: doc.id})
+        if (sources.length === count) return {summary, sources, datesOnly}
+      }
+    }
+    return {summary, sources, datesOnly}
+  }
   const frequency = new Map<string, number>()
   const passages = docs.flatMap(doc => doc.parts.map(part => {
     const words = terms(part.text)
     const counts = new Map<string, number>()
-    for (const word of words) counts.set(word, (counts.get(word) || 0) + 1)
+    for (const word of words) {
+      if (summary || query.includes(word)) counts.set(word, (counts.get(word) || 0) + 1)
+    }
     for (const word of counts.keys()) frequency.set(word, (frequency.get(word) || 0) + 1)
     const source: Source = {...part, name: doc.name, docId: doc.id}
     return { source, counts, length: words.length }
@@ -59,13 +79,16 @@ export function retrieve(docs: Doc[], question: string, count: number) {
     return {summary, sources: [...new Set([...unique, ...selected])].slice(0,count).sort((a,b) => a.i - b.i).map(x => x.source)}
   }
   const covered = query.filter(word => frequency.has(word)).length
+  // A common topic alone (e.g. the project name) cannot establish an absent role like CEO.
+  const identifiers = terms((question.match(/\b[A-Z]{2,}\b/g) || []).join(" "))
   const enough = covered > 0 && covered >= Math.ceil(query.length / 2)
+    && identifiers.every(word => frequency.has(word))
   return {summary, sources: enough ? selected.map(r => r.source) : []}
 }
 
 export async function ask(docs: Doc[], question: string, options: Options, scope: string): Promise<Reply> {
   const time = Date.now()
-  const {summary, sources} = retrieve(docs, question, options.count)
+  const {summary, sources, datesOnly} = retrieve(docs, question, options.count)
   function reply(mode: Reply["mode"], answer: string, fallback = false): Reply {
     return {question, answer, mode, time, scope, duration: Date.now() - time, sources, fallback}
   }
@@ -75,7 +98,7 @@ export async function ask(docs: Doc[], question: string, options: Options, scope
     return "[" + (i + 1) + "] " + (excerpt.length > 340 ? excerpt.slice(0,337) + "…" : excerpt)
   }).join("\n\n")
   if (summary) return reply("Summary", highlights)
-  if (options.local) return reply("Passages", highlights)
+  if (options.local || datesOnly) return reply("Passages", highlights)
   try {
     const context = sources.map(p => p.text).join("\n\n").slice(0, 2000)
     const res = await fetch("/api/answer", {

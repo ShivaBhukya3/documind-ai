@@ -30,3 +30,9 @@ npm start
 ```
 
 Set the Vercel project root to `frontend` and use `npm run build`. The Node function includes the pinned weights and WebAssembly runtime via Next.js file tracing. No Render service, external database or public client keys are required. The Python/Streamlit stack in the parent directory is separate. Its existing uploads and metadata are not imported into browser workspaces.
+
+With the app running, use the following check against its origin to verify real model inference, validation and cross-origin request handling with synthetic data.
+
+```sh
+node scripts/check-live.mjs http://localhost:3000
+```

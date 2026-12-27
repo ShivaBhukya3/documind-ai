@@ -8,7 +8,9 @@ const fail = (status: number) => Response.json({ error: "Answer unavailable" }, 
 let active = 0
 export async function POST(request: Request) {
   const origin = request.headers.get("origin")
-  if (origin && new URL(request.url).host !== URL.parse(origin)?.host) return fail(403)
+  // Next may normalize the loopback IP in request.url even when the browser used it.
+  const host = request.headers.get("host") ?? new URL(request.url).host
+  if (origin && host !== URL.parse(origin)?.host) return fail(403)
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") return fail(415)
   if (Number(request.headers.get("content-length")) > 20000) return fail(413)
   const body = await request.json().catch(() => null)

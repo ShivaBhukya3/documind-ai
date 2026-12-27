@@ -48,3 +48,11 @@ test("real model extracts literal evidence and cites its file", async t => {
     assert.ok(result.sources[0].text.includes(expected))
   }
 })
+test("find dates across passages without inventing roles from matching project names", async () => {
+  const result = await ask([doc], "What dates are mentioned?", defaults, "")
+  assert.equal(result.mode, "Passages")
+  assert.match(result.answer, /14 September 2026/)
+  assert.match(result.answer, /31 March 2027/)
+  assert.equal(retrieve([doc], "Who is the CEO of the Orion project?", 3).sources.length, 0)
+  assert.match(retrieve([doc], "Which library?", 1).sources[0].text, /librar/i)
+})
