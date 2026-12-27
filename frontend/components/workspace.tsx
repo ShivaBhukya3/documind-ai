@@ -5,9 +5,9 @@ import { accept, parseFile, sampleName, sampleText, type Doc } from "@/lib/docum
 import { ask, defaults, type Options } from "@/lib/search"
 import { readWorkspace, writeWorkspace, type Workspace } from "@/lib/storage"
 
-const initial: Workspace = {docs: [], replies: [], scope: "", settings: {...defaults, grok: true}, first: 0}
+const initial: Workspace = {docs: [], replies: [], scope: "", settings: defaults, first: 0}
 type Actions = {
-  configured: boolean; useGrok: boolean; ready: boolean; busy: string; temporary: boolean; pending: string
+  configured: boolean; useGrok: boolean; useFlan: boolean; ready: boolean; busy: string; temporary: boolean; pending: string
   pick: () => void; sample: () => void; upload: (files: File[]) => Promise<void>
   remove: (doc: Doc) => void; select: (id: string) => void; send: (text: string) => void
   reset: () => void; clear: () => void; configure: (settings: Options) => void
@@ -28,7 +28,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const file = useRef<HTMLInputElement>(null)
   const {docs, scope, replies, settings} = data
 
-  const useGrok = configured && settings.grok !== false && !settings.local
+  // Workspaces saved before FLAN-T5 may have an implicit Grok preference.
+  // Only an explicit selection in the current UI may use the external provider.
+  const useGrok = configured && settings.grok === true && settings.generate === false && !settings.local
+  const useFlan = !settings.local && !useGrok && (settings.generate !== false || !!settings.grok)
   useEffect(() => {
     let alive = true
     fetch("/api/grok", {cache: "no-store"})
@@ -80,7 +83,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setPending(question)
     setBusy(settings.local ? "Searching passages" : useGrok ? "Asking Grok" : "Reading your sources")
     try {
-      const result = await ask(docs.filter(d => !scope || d.id === scope), question, {...settings, grok: useGrok}, scope,
+      const result = await ask(docs.filter(d => !scope || d.id === scope), question, {...settings, grok: useGrok, generate: useFlan}, scope,
         replies.length > data.first ? replies.at(-1) : undefined)
       update({replies: [...replies, result].slice(-200), first: Math.max(0, data.first - (replies.length >= 200 ? 1 : 0))})
     } catch { toast.error("Couldn’t search this document. Try a shorter question.") }
@@ -92,7 +95,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     update({docs: docs.filter(d => d.id !== doc.id), scope: scope === doc.id ? "" : scope, replies: keep, first: keep.length})
   }
   return <Context.Provider value={{
-    ...data, configured, useGrok, ready, temporary, busy, pending, send, select, upload, remove,
+    ...data, configured, useGrok, useFlan, ready, temporary, busy, pending, send, select, upload, remove,
     pick: () => file.current?.click(),
     sample: () => {
       const existing = docs.find(d => d.name === sampleName)

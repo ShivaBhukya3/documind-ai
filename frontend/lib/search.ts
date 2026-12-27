@@ -3,11 +3,11 @@ import type { Doc, Passage } from "./documents"
 export type Source = Passage & { docId: string; name: string }
 export type Reply = {
   question: string; answer: string; sources: Source[]; mode: "AI answer" | "Passages" | "Summary" | "No match"
-  provider?: "Grok" | "DistilBERT"; grokFallback?: boolean
+  provider?: "Grok" | "DistilBERT" | "FLAN-T5"; evidence?: string; grokFallback?: boolean
   time: number; duration: number; scope: string; fallback?: boolean
 }
-export type Options = { local: boolean; count: number; grok?: boolean }
-export const defaults: Options = { local: false, count: 3 }
+export type Options = { local: boolean; count: number; grok?: boolean; generate?: boolean }
+export const defaults: Options = { local: false, count: 3, generate: true, grok: false }
 
 const ignored = new Set(("a an the s all main and or in at of to on by from about for with as that this it these those their its there " +
   "are am will does can has have was were is be do did had would could should what when who whose where which why how " +
@@ -21,7 +21,7 @@ function terms(text: string) {
       return w.replace(/(ing|ed|(?<!s)s)$/, "")
     })
 }
-const overview = /\b(summar[iy][sz]?e?|summaries|overview|key (points|takeaways|ideas)|main points|tl;?dr|what is (this|the|it)( (file|document|text))? about)\b/i
+const overview = /\b(summar[iy][sz]?e?|summaries|overview|key (points|takeaways|ideas)|main points|(?:explain|describe) (?:this|the) (?:document|file|text)|tl;?dr|what is (this|the|it)( (file|document|text))? about)\b/i
 
 // Rank passages by BM25, with exact text retained for auditable citations.
 export function retrieve(docs: Doc[], question: string, count: number) {
@@ -132,6 +132,26 @@ export async function ask(docs: Doc[], question: string, options: Options, scope
     const excerpt = summary ? text.split(/(?<=[.!?])\s+/)[0] : text
     return "[" + (i + 1) + "] " + (excerpt.length > 340 ? excerpt.slice(0,337) + "…" : excerpt)
   }).join("\n\n")
+  if (options.generate && !options.local && !options.grok && !datesOnly) {
+    try {
+      const selected = sources.slice(0,summary ? 3 : options.count)
+      const result = await fetch("/api/generate", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({question, summary, passages: selected.map(s => s.text)}),
+        signal: AbortSignal.timeout(38000),
+      })
+      if (result.ok) {
+        const {provider, answer, evidence} = await result.json()
+        if (typeof answer === "string" && answer.trim() && (provider === "FLAN-T5" || provider === "DistilBERT")) {
+          if (summary) return {...reply("Summary", answer), provider, sources: selected}
+          if (typeof evidence === "string" && evidence && answer.toLowerCase().includes(evidence.toLowerCase())) {
+            const source = selected.find(s => s.text.includes(evidence))
+            if (source) return {...reply("AI answer", answer), provider, evidence, sources:[source]}
+          }
+        }
+      }
+    } catch { /* Keep the independent extraction path available when generation fails. */ }
+  }
   if (summary) return reply("Summary", highlights)
   if (options.local || datesOnly) return reply("Passages", highlights)
   try {

@@ -1,9 +1,10 @@
 import {test} from "node:test"
 import assert from "node:assert/strict"
 import { parseFile, sampleText, sampleName } from "../lib/documents.ts"
-import { ask, defaults, retrieve } from "../lib/search.ts"
+import { ask, defaults as initialOptions, retrieve } from "../lib/search.ts"
 import { extract } from "../lib/model.ts"
 
+const defaults = {...initialOptions,generate:false}
 const doc = await parseFile(new File([sampleText], sampleName))
 test("question ranking, summaries and absent facts", async () => {
   const result = retrieve([doc], "When does the pilot launch?", 2)

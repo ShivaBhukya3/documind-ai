@@ -12,7 +12,8 @@ function Exchange({item}: {item: Reply}) {
   const [copied, setCopied] = useState(false)
   const {question, answer, mode, sources, fallback} = item
   const passage = sources[0]?.text
-  const location = mode === "AI answer" && item.provider !== "Grok" ? passage?.indexOf(answer) : -1
+  const evidence = item.evidence || answer
+  const location = mode === "AI answer" && item.provider !== "Grok" ? passage?.indexOf(evidence) : -1
   async function copy() {
     try {
       await navigator.clipboard.writeText(answer)
@@ -28,7 +29,7 @@ function Exchange({item}: {item: Reply}) {
       {item.grokFallback && <p className="warning">Grok is unavailable. DocuMind used its backup instead.</p>}
       {fallback && <p className="warning">AI is unavailable. Here are the closest passages from your files.</p>}
       <div className="answer">{answer}</div>
-      {location >= 0 && <blockquote>{passage.slice(0, location)}<mark>{answer}</mark>{passage.slice(location + answer.length)}</blockquote>}
+      {location >= 0 && answer.trim() !== passage?.trim() && <blockquote>{passage.slice(0, location)}<mark>{evidence}</mark>{passage.slice(location + evidence.length)}</blockquote>}
       {!!sources.length && <details><summary><BookOpenText size={15}/>{sources.length} {sources.length === 1 ? "source" : "sources"} · {sources[0].name} · {sources[0].label} <ChevronDown size={14}/></summary>
         {sources.map((s,i) => <div className="source" key={i}><strong>[{i+1}] {s.name} · {s.label}</strong><p>{s.text}</p></div>)}
       </details>}
@@ -47,7 +48,7 @@ function download(replies: Reply[]) {
 }
 
 export function ChatInterface() {
-  const {docs, ready, scope, select, settings, configured, useGrok, configure, replies, first, reset, pending, send, busy, pick} = useWorkspace()
+  const {docs, ready, scope, select, settings, configured, useGrok, useFlan, configure, replies, first, reset, pending, send, busy, pick} = useWorkspace()
   const [input, setInput] = useState("")
   const bottom = useRef<HTMLDivElement>(null)
   const chats = replies.slice(first)
@@ -68,7 +69,7 @@ export function ChatInterface() {
     <PageHeader title="Document chat"><div className="actions">
       {!!chats.length && <><button className="icon" title="Download chat" onClick={() => download(chats)}><Download size={17}/></button>
         <button className="secondary small" disabled={locked} onClick={reset}><Plus size={16}/>New chat</button></>}
-      {!chats.length && <span className="badge"><span className="dot"/>{settings.local ? "Local search" : useGrok ? "Grok by xAI" : "DistilBERT"}</span>}
+      {!chats.length && <span className="badge"><span className="dot"/>{settings.local ? "Local search" : useGrok ? "Grok by xAI" : useFlan ? "FLAN-T5" : "DistilBERT"}</span>}
     </div></PageHeader>
     <div className="scroll">
       {!chats.length && !pending ? <div className="welcome">
@@ -99,7 +100,7 @@ export function ChatInterface() {
         <button className="primary send" aria-label="Send question" disabled={locked || !input.trim() || !docs.length} onClick={submit}><ArrowUp size={20}/></button></div>
       </div>
       {configured && !settings.local && <label className="grok-switch">
-        <input type="checkbox" checked={useGrok} disabled={locked} onChange={e => configure({...settings, grok:e.target.checked})}/>
+        <input type="checkbox" checked={useGrok} disabled={locked} onChange={e => configure({...settings, grok:e.target.checked, generate:!e.target.checked})}/>
         Use Grok for document answers
       </label>}
       <p>{useGrok ? "xAI receives the question, selected excerpts and the previous Grok question for follow-ups. Check the cited sources." :
