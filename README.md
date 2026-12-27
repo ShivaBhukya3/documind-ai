@@ -1,4 +1,14 @@
-# 🤖 DocuMind AI — LLM-Powered RAG Document Q&A System
+# DocuMind AI
+
+[Open the web app](https://documind-ai-sage.vercel.app/chat) · [Setup, privacy and deployment](frontend/README.md)
+
+Choose **Try a sample** or add a document. Ask a factual question to see the answer highlighted in its source. The web app supports text PDFs, Word documents, PowerPoint slides, Markdown, CSV and plain text.
+
+The Next.js app in `frontend/` runs its own DistilBERT question-answering function. Documents and history are stored per browser. In AI mode only the question and relevant passages go to that function. Local search and extractive summaries run on the device.
+
+## Separate Python RAG stack
+
+The following setup and architecture describe the optional Python, FastAPI and Streamlit project. Its benchmarks and provider settings do not describe the deployed web app.
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://python.org)
 [![LangChain](https://img.shields.io/badge/LangChain-0.2-1C3C3C?logo=langchain&logoColor=white)](https://langchain.com)
@@ -36,7 +46,7 @@ User Question
 ```
 
 **Why RAG over pure LLMs?**
-- ✅ No hallucinations — answers grounded in your documents
+- Check cited sources for incorrect or unsupported answers
 - ✅ Always up-to-date — update knowledge base without retraining
 - ✅ Source citations — every answer links to the source document
 - ✅ Works on private data — your documents never leave your infrastructure (in FREE_MODE)

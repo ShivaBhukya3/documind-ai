@@ -1,101 +1,39 @@
 "use client"
-
 import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { motion } from "framer-motion"
-import {
-  MessageSquare, FileText, BarChart3, Settings, Brain, Zap,
-} from "lucide-react"
-import { cn } from "@/lib/utils"
-import { useEffect, useState } from "react"
-import { getHealth } from "@/lib/api"
+import { usePathname, useRouter } from "next/navigation"
+import { ArrowUpRight, ChartNoAxesCombined, Files, FileText, HardDrive, MessageSquareText, Plus, Settings2, Sparkles } from "lucide-react"
+import { useWorkspace } from "@/components/workspace"
 
-const NAV = [
-  { href: "/chat",      icon: MessageSquare, label: "Chat" },
-  { href: "/documents", icon: FileText,      label: "Documents" },
-  { href: "/analytics", icon: BarChart3,     label: "Analytics" },
-  { href: "/settings",  icon: Settings,      label: "Settings" },
+const pages = [
+  {label:"Chat", href:"/chat", Icon:MessageSquareText}, {label:"Documents", href:"/documents", Icon:Files},
+  {label:"Analytics", href:"/analytics", Icon:ChartNoAxesCombined}, {label:"Settings", href:"/settings", Icon:Settings2},
 ]
-
 export function Sidebar() {
   const path = usePathname()
-  const [status, setStatus] = useState<"healthy" | "degraded" | "loading">("loading")
-
-  useEffect(() => {
-    getHealth()
-      .then((d) => setStatus(d.status === "healthy" ? "healthy" : "degraded"))
-      .catch(() => setStatus("degraded"))
-  }, [])
-
-  return (
-    <aside className="w-[220px] shrink-0 flex flex-col h-screen bg-[#0d0d0d] border-r border-white/[0.06]">
-      {/* Logo */}
-      <div className="px-4 pt-6 pb-5">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/25">
-            <Brain className="w-4 h-4 text-white" />
-          </div>
-          <div>
-            <p className="text-[13px] font-semibold text-white tracking-tight">DocuMind AI</p>
-            <p className="text-[10px] text-white/30 tracking-wide uppercase">RAG Platform</p>
-          </div>
-        </div>
+  const router = useRouter()
+  const {docs, scope, select, ready, busy, pick, temporary} = useWorkspace()
+  return <aside>
+    <Link className="brand" href="/chat"><span className="logo"><Sparkles size={21}/></span>DocuMind <span>AI</span></Link>
+    <nav>{pages.map(({href,label,Icon}) =>
+      <Link href={href} key={href} aria-current={path === href ? "page" : undefined}>
+        <Icon size={18}/>{label}{href === "/documents" && !!docs.length && <b>{docs.length}</b>}
+      </Link>)}</nav>
+    <section className="shortcuts">
+      <div className="row"><h3>Recent files</h3>
+        <button className="icon" title="Add documents" disabled={!ready || !!busy} onClick={pick}><Plus size={16}/></button>
       </div>
+      {docs.slice(0,5).map(d => <button className={scope === d.id ? "shortcut current" : "shortcut"} key={d.id}
+        disabled={!!busy} title={d.name} onClick={() => {select(d.id); router.push("/chat")}}>
+        <FileText size={15}/><span className="truncate">{d.name}</span></button>)}
+      {!docs.length && <p>Your documents will appear here.</p>}
+      {docs.length > 5 && <Link className="shortcut" href="/documents">View all <ArrowUpRight size={14}/></Link>}
+    </section>
+    <div className="storage"><HardDrive size={16}/>{temporary ? "Temporary session" : "Saved in this browser"}</div>
+  </aside>
+}
 
-      <div className="px-2 mb-2">
-        <p className="px-2 text-[10px] font-semibold text-white/25 uppercase tracking-widest mb-1">
-          Navigation
-        </p>
-        <nav className="space-y-0.5">
-          {NAV.map(({ href, icon: Icon, label }) => {
-            const active = path === href || path.startsWith(href + "/")
-            return (
-              <Link key={href} href={href}>
-                <motion.div
-                  whileHover={{ x: 2 }}
-                  whileTap={{ scale: 0.98 }}
-                  className={cn(
-                    "flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] font-medium transition-colors cursor-pointer select-none",
-                    active
-                      ? "bg-white/[0.07] text-white"
-                      : "text-white/45 hover:text-white/80 hover:bg-white/[0.04]"
-                  )}
-                >
-                  <Icon className={cn("w-[15px] h-[15px] shrink-0", active ? "text-indigo-400" : "")} />
-                  {label}
-                  {active && (
-                    <motion.div
-                      layoutId="active-dot"
-                      className="ml-auto w-1.5 h-1.5 rounded-full bg-indigo-400"
-                    />
-                  )}
-                </motion.div>
-              </Link>
-            )
-          })}
-        </nav>
-      </div>
-
-      {/* Spacer */}
-      <div className="flex-1" />
-
-      {/* Status */}
-      <div className="px-4 pb-5 space-y-3">
-        <div className="flex items-center gap-2 px-2.5 py-2 rounded-md bg-white/[0.03] border border-white/[0.06]">
-          <div className={cn(
-            "w-1.5 h-1.5 rounded-full",
-            status === "healthy" ? "bg-emerald-400 shadow-sm shadow-emerald-400/50" :
-            status === "loading" ? "bg-yellow-400 animate-pulse" : "bg-red-400"
-          )} />
-          <span className="text-[11px] text-white/35">
-            {status === "loading" ? "Connecting…" : status === "healthy" ? "API Online" : "API Degraded"}
-          </span>
-          <Zap className="w-3 h-3 text-white/20 ml-auto" />
-        </div>
-        <p className="text-[10px] text-white/20 text-center">
-          DocuMind AI v1.0
-        </p>
-      </div>
-    </aside>
-  )
+export function PageHeader({title,children}: {title:string;children?: React.ReactNode}) {
+  const {temporary} = useWorkspace()
+  return <><header><h1>{title}</h1>{children}</header>
+    {temporary && <div role="alert" className="warning">Temporary session. Changes may be lost on refresh.</div>}</>
 }

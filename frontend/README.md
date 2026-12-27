@@ -1,36 +1,32 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DocuMind AI web app
 
-## Getting Started
+[Open the app](https://documind-ai-sage.vercel.app/chat). Choose **Try a sample** and ask **When does the pilot launch?** to see the answer and its highlighted source.
 
-First, run the development server:
+## Run locally
 
-```bash
+Use Node 24 and npm in this directory.
+
+```sh
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000/chat. The preparation script copies the PDF.js worker and font assets, then downloads a pinned [DistilBERT SQuAD ONNX model](https://huggingface.co/Xenova/distilbert-base-uncased-distilled-squad/tree/ac4f4e5e413ba923fd1a0091e2c2234d553d77fb) and vocabulary. SHA-256 checks verify both files. The first build needs internet access and about 67 MB for the model. No API key is required.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How answers work
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- PDF.js, Office XML extraction and text parsers run on the device. Supported files include PDF with selectable text, DOCX, PPTX, TXT, Markdown and CSV with headers. Scanned images require OCR before importing. The browser accepts up to 20 files, 15 MB each, with a limit of one million extracted characters per file and 500 PDF pages.
+- The browser ranks passages using BM25. AI mode posts the question and up to 2,000 characters of matching text to the same-origin `/api/answer` function. A quantized English DistilBERT model selects a literal span. The server loads the model from the deployment, keeps it warm, and does not write questions or passages to application storage or logs.
+- This is extractive Q&A. Ask standalone factual questions in English. A matched passage can still be misleading, so check it against the original. Summaries pick representative sentences. Questions with insufficient keyword overlap show a no-match message. If inference is unavailable the app labels the local passages explicitly.
+- In **Settings → Local search**, text and questions stay on the device. IndexedDB keeps extracted text, preferences and the last 200 answers per browser profile. Avoid shared profiles for sensitive material. Clearing site data removes the workspace. Deleting a document removes answers citing it. History is available under Analytics. Keep original files separately.
 
-## Learn More
+## Verify and deploy
 
-To learn more about Next.js, take a look at the following resources:
+```sh
+npm run lint
+npm run build
+npm test
+npm start
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Set the Vercel project root to `frontend` and use `npm run build`. The Node function includes the pinned weights and WebAssembly runtime via Next.js file tracing. No Render service, external database or public client keys are required. The Python/Streamlit stack in the parent directory is separate. Its existing uploads and metadata are not imported into browser workspaces.

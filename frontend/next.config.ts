@@ -1,14 +1,13 @@
 import type { NextConfig } from "next"
 
-const nextConfig: NextConfig = {
-  async rewrites() {
-    return [
-      {
-        source: "/api/backend/:path*",
-        destination: "http://localhost:8000/:path*",
-      },
-    ]
+const config: NextConfig = {
+  serverExternalPackages: ["onnxruntime-web"],
+  outputFileTracingIncludes: {
+    "/api/answer": [
+      "./.model/model.onnx", "./.model/vocab.txt",
+      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+      "./node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+    ],
   },
 }
-
-export default nextConfig
+export default config

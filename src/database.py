@@ -6,36 +6,26 @@ from pathlib import Path
 from typing import Optional
 
 from sqlalchemy import Column, Integer, String, create_engine
+from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from loguru import logger
 
 # ── Engine ────────────────────────────────────────────────────────────────────
 
 def _make_engine():
-    from urllib.parse import urlparse
-    from sqlalchemy.engine import URL as SAURL
+    from sqlalchemy.engine import make_url
 
     raw = os.getenv("DATABASE_URL", "").strip().strip("\"'").strip()
-    # Remove Prisma-only query params SQLAlchemy can't handle
-    raw = raw.split("?pgbouncer=")[0].split("&pgbouncer=")[0]
-
     if raw:
         if raw.startswith("postgres://"):
             raw = raw.replace("postgres://", "postgresql://", 1)
         try:
-            p = urlparse(raw)
-            # Use URL.create so SQLAlchemy handles special chars in password
-            url = SAURL.create(
-                drivername="postgresql+psycopg2",
-                username=p.username,
-                password=p.password,
-                host=p.hostname,
-                port=p.port,
-                database=p.path.lstrip("/"),
-            )
-            return create_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=3)
-        except Exception as exc:
-            logger.error(f"Failed to parse DATABASE_URL: {exc} — falling back to SQLite.")
+            url = make_url(raw).difference_update_query(["pgbouncer"])
+            if url.get_backend_name() != "postgresql":
+                raise ValueError("Expected PostgreSQL")
+            return create_engine(url.set(drivername="postgresql+psycopg2"), pool_pre_ping=True, pool_size=2, max_overflow=3)
+        except (ValueError, TypeError, ArgumentError):
+            raise ValueError("Invalid PostgreSQL DATABASE_URL") from None
 
     db_path = "data/documind.db"
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -75,7 +65,7 @@ class DocumentRecord(Base):
 
 def init_db() -> None:
     Base.metadata.create_all(engine)
-    logger.info(f"Database ready ({_DB_URL[:30]}...).")
+    logger.info("Database ready ({})", engine.dialect.name)
 
 
 def upsert_document(

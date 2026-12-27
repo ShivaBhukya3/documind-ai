@@ -33,7 +33,7 @@ async def chat(request: ChatRequest, pipeline=Depends(_get_pipeline)):
 
     Set stream=true to receive a Server-Sent Events stream.
     """
-    logger.info(f"Chat request | session={request.session_id} | question={request.question[:80]}...")
+    logger.info("Chat request received")
 
     if request.stream:
         async def event_stream():
